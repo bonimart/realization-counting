@@ -1,52 +1,22 @@
 import random
-from abc import ABC, abstractmethod
 from collections import Counter, defaultdict
 from collections.abc import Callable
 
-from realization_counting.bigraph import BiedgeId, Bigraph
+from realization_counting.bigraph import Biedge, BiedgeId, Bigraph
+
+type BiedgeSelector = Callable[[Bigraph], BiedgeId]
 
 
-class BiedgeSelector(ABC):
-    @abstractmethod
-    def __call__(self, bigraph: Bigraph) -> BiedgeId: ...
+def first(bigraph: Bigraph) -> BiedgeId:
+    return 0
 
 
-class RandomBiedgeSelector(BiedgeSelector):
-    def __init__(self, seed: int) -> None:
-        self._rng = random.Random(seed)
-
-    def __call__(self, bigraph: Bigraph) -> BiedgeId:
-        return self._rng.randint(0, len(bigraph) - 1)
+def last(bigraph: Bigraph) -> BiedgeId:
+    return len(bigraph) - 1
 
 
-class FirstBiedgeSelector(BiedgeSelector):
-    def __call__(self, bigraph: Bigraph) -> BiedgeId:
-        return 0
-
-
-class LastBiedgeSelector(BiedgeSelector):
-    def __call__(self, bigraph: Bigraph) -> BiedgeId:
-        return len(bigraph) - 1
-
-
-class ScoredBiedgeSelector(BiedgeSelector):
-    """Select the biedge with the lowest score, ties go to the lower index.
-
-    For bigraphs with fewer than `min_biedges` biedges, the first biedge is selected
-    as score calculation may not pay off on smaller inputs.
-    """
-
-    def __init__(self, min_biedges: int = 0) -> None:
-        self._min_biedges = min_biedges
-
-    def __call__(self, bigraph: Bigraph) -> BiedgeId:
-        if len(bigraph) < self._min_biedges:
-            return 0
-        sides = [_Side([biedge[s] for biedge in bigraph]) for s in (0, 1)]
-        return min(range(len(bigraph)), key=lambda i: self._score(bigraph[i], sides))
-
-    @abstractmethod
-    def _score(self, biedge, sides: list[_Side]) -> tuple[int, ...]: ...
+def random_selector(rng: random.Random) -> BiedgeSelector:
+    return lambda bigraph: rng.randrange(len(bigraph))
 
 
 class _Side:
@@ -65,34 +35,38 @@ class _Side:
         return len(self.neighbours[u] & self.neighbours[v])
 
 
+type Score = Callable[[Biedge, list[_Side]], tuple[int, ...]]
+
+
+def scored(score: Score, min_biedges: int = 0) -> BiedgeSelector:
+    """Select the biedge with the lowest score, ties go to the lower index. ..."""
+
+    def select(bigraph: Bigraph) -> BiedgeId:
+        if len(bigraph) < min_biedges:
+            return 0
+        sides = [_Side([biedge[s] for biedge in bigraph]) for s in (0, 1)]
+        return min(range(len(bigraph)), key=lambda i: score(bigraph[i], sides))
+
+    return select
+
+
 def _triangles(biedge, sides: list[_Side]) -> int:
     return sum(side.triangles(*edge) for edge, side in zip(biedge, sides))
 
 
-class FewestTrianglesBiedgeSelector(ScoredBiedgeSelector):
-    """Fewest triangles containing the biedge, summed over both sides."""
-
-    def _score(self, biedge, sides):
-        return (_triangles(biedge, sides),)
+def fewest_triangles(biedge: Biedge, sides: list[_Side]) -> tuple[int, ...]:
+    return (_triangles(biedge, sides),)
 
 
-class LowestDegreeBiedgeSelector(ScoredBiedgeSelector):
-    """Lowest endpoint degree over both sides, then fewest triangles."""
-
-    def _score(self, biedge, sides):
-        min_degree = min(
-            side.degree[node] for edge, side in zip(biedge, sides) for node in edge
-        )
-        return (min_degree, _triangles(biedge, sides))
+def lowest_degree(biedge: Biedge, sides: list[_Side]) -> tuple[int, ...]:
+    min_degree = min(side.degree[n] for edge, side in zip(biedge, sides) for n in edge)
+    return (min_degree, _triangles(biedge, sides))
 
 
-# Factories, so each measurement starts from a fresh random state.
-# None keeps pyrigi's own selection, which takes the first biedge.
-# Heuristics only pay off on bigger bigraphs, smaller ones keep the first biedge.
 SELECTOR_FACTORIES: dict[str, Callable[[], BiedgeSelector | None]] = {
     "first": lambda: None,
-    "last": LastBiedgeSelector,
-    "random": lambda: RandomBiedgeSelector(seed=0),
-    "fewest_triangles": lambda: FewestTrianglesBiedgeSelector(min_biedges=10),
-    "lowest_degree": lambda: LowestDegreeBiedgeSelector(min_biedges=10),
+    "last": lambda: last,
+    "random": lambda: random_selector(random.Random(0)),
+    "fewest_triangles": lambda: scored(fewest_triangles, min_biedges=10),
+    "lowest_degree": lambda: scored(lowest_degree, min_biedges=10),
 }
