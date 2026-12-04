@@ -1,4 +1,5 @@
-BiedgeId = int
-NodeId = int
-Biedge = tuple[tuple[NodeId, NodeId], tuple[NodeId, NodeId]]
-Bigraph = list[Biedge]
+type BiedgeId = int
+type NodeId = int
+type Edge = tuple[NodeId, NodeId]
+type Biedge = tuple[Edge, Edge]
+type Bigraph = list[Biedge]

@@ -1,8 +1,8 @@
 import random
 from collections import Counter, defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
-from realization_counting.bigraph import Biedge, BiedgeId, Bigraph
+from realization_counting.bigraph import BiedgeId, Bigraph, Edge, NodeId
 
 type BiedgeSelector = Callable[[Bigraph], BiedgeId]
 
@@ -19,49 +19,57 @@ def random_selector(rng: random.Random) -> BiedgeSelector:
     return lambda bigraph: rng.randrange(len(bigraph))
 
 
-class _Side:
-    """Degrees (with multiplicity) and neighbourhoods of one side of a bigraph."""
-
-    def __init__(self, edges) -> None:
-        self.degree = Counter()
-        self.neighbours = defaultdict(set)
-        for u, v in edges:
-            self.degree[u] += 1
-            self.degree[v] += 1
-            self.neighbours[u].add(v)
-            self.neighbours[v].add(u)
-
-    def triangles(self, u, v) -> int:
-        return len(self.neighbours[u] & self.neighbours[v])
+type Neighbours = dict[NodeId, Counter[NodeId]]
+"""Neighbour of each node, mapped to the number of parallel edges to it."""
 
 
-type Score = Callable[[Biedge, list[_Side]], int]
+def _neighbours(edges: Iterable[Edge]) -> Neighbours:
+    neighbours: Neighbours = defaultdict(Counter)
+    for u, v in edges:
+        neighbours[u][v] += 1
+        neighbours[v][u] += 1
+    return neighbours
 
 
-def triangles(biedge, sides: list[_Side]) -> int:
-    return sum(side.triangles(*edge) for edge, side in zip(biedge, sides))
+def triangles(bigraph: Bigraph) -> list[int]:
+    def _triangles(edge: Edge, neighbours: Neighbours) -> int:
+        """Triangles containing the edge.
+
+        Parallel edges count separately: every pair of edges `uw`, `vw` closes
+        a triangle with `uv`.
+        """
+        u, v = edge
+        if u == v:
+            return 0
+        return sum(
+            neighbours[u][w] * neighbours[v][w]
+            for w in neighbours[u].keys() & neighbours[v]
+        )
+
+    # stores neighbours for left / right subgraph
+    neighbours = [_neighbours([biedge[i] for biedge in bigraph]) for i in (0, 1)]
+    return [
+        sum(_triangles(edge, n) for edge, n in zip(biedge, neighbours))
+        for biedge in bigraph
+    ]
 
 
-def negated(score: Score) -> Score:
-    return lambda biedge, sides: -score(biedge, sides)
-
-
-def scored(score: Score, min_biedges: int = 0) -> BiedgeSelector:
-    """
-    Select the biedge with the lowest score, ties go to the lower index.
-
-    For bigraphs with fewer than `min_biedges` biedges, the first biedge is selected
-    as score calculation may not pay off on smaller inputs.
-    """
-
+def fewest_triangles(min_biedges: int = 0) -> BiedgeSelector:
     def select(bigraph: Bigraph) -> BiedgeId:
         if len(bigraph) < min_biedges:
             return 0
-        sides = [_Side([biedge[s] for biedge in bigraph]) for s in (0, 1)]
-        return min(
-            range(len(bigraph)),
-            key=lambda i: score(bigraph[i], sides),
-        )
+        n_triangles = triangles(bigraph)
+        return min(range(len(bigraph)), key=lambda i: n_triangles[i])
+
+    return select
+
+
+def most_triangles(min_biedges: int = 0) -> BiedgeSelector:
+    def select(bigraph: Bigraph) -> BiedgeId:
+        if len(bigraph) < min_biedges:
+            return 0
+        n_triangles = triangles(bigraph)
+        return max(range(len(bigraph)), key=lambda i: n_triangles[i])
 
     return select
 
@@ -70,6 +78,6 @@ SELECTORS: dict[str, BiedgeSelector] = {
     "first": first,
     "last": last,
     "random": random_selector(random.Random(0)),
-    "fewest_triangles": scored(triangles, min_biedges=10),
-    "most_triangles": scored(negated(triangles), min_biedges=10),
+    "fewest_triangles": fewest_triangles(min_biedges=5),
+    "most_triangles": most_triangles(min_biedges=5),
 }
