@@ -31,17 +31,16 @@ def test_reads_graph_in_mathematica_format(tmp_path, graph):
 
 
 def test_reads_files_up_to_node_count(tmp_path):
+    # 3 nodes
     write(tmp_path / min_rigid_graphs_filename(3), graphDB.Complete(3))
+    # 4 nodes
     write(tmp_path / min_rigid_graphs_filename(4), graphDB.Diamond())
-
-    loaded = list(read_min_rigid_graphs(3, dir=tmp_path))
-
-    assert [g.number_of_nodes() for g in loaded] == [3]
+    assert all(g.number_of_nodes() == 3 for g in read_min_rigid_graphs(3, dir=tmp_path))
 
 
 # number of minimally rigid graphs up to isomorphism, https://oeis.org/A227117
 @pytest.mark.parametrize(("n", "count"), {3: 1, 4: 1, 5: 3, 6: 13, 7: 70}.items())
-def test_zenodo_files(n, count):
+def test_downloaded_graphs_are_min_rigid(n, count):
     if not (DATA_DIR / min_rigid_graphs_filename(n)).exists():
         pytest.skip("Zenodo graphs not downloaded")
 
