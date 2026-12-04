@@ -1,8 +1,8 @@
 import functools
 import typing
 
+from realization_counting.biedge_selection import BiedgeSelector
 from realization_counting.bigraph import Bigraph
-from realization_counting.edge_selection import BiedgeSelector
 
 REALIZATION_COUNTING_REC = "_number_of_plane_realizations_min_rigid_dim_2_rec"
 

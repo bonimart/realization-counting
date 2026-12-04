@@ -6,7 +6,7 @@ import polars as pl
 import pyrigi
 import pyrigi.graph._rigidity.realization_counting as rc
 
-from realization_counting.edge_selection import BiedgeSelector
+from realization_counting.biedge_selection import BiedgeSelector
 from realization_counting.measure.pyrigi_hooks import (
     REALIZATION_COUNTING_REC,
     select_first_with,

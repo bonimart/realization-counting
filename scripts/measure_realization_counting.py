@@ -5,7 +5,7 @@ import random
 from functools import partial
 from pathlib import Path
 
-from realization_counting.edge_selection import SELECTORS
+from realization_counting.biedge_selection import SELECTORS
 from realization_counting.measure.experiment import measure_realization_counting
 from realization_counting.measure.preprocess import (
     has_no_zero_extension,
