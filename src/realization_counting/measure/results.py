@@ -3,7 +3,7 @@ from dataclasses import asdict, dataclass, field
 
 import polars as pl
 
-from realization_counting.measure.tracking import RecursionStats
+from realization_counting.measure.tracking import Stats
 
 
 @dataclass
@@ -11,7 +11,7 @@ class MeasurementResult:
     graph_id: int
     function_result: typing.Any
     execution_time_ms: float
-    recursion_stats: RecursionStats
+    recursion_stats: Stats
     counts: dict[str, int] = field(default_factory=dict)
 
 
@@ -21,6 +21,5 @@ def measurements_to_dataframe(measurements: list[MeasurementResult]) -> pl.DataF
         row = asdict(m)
         row.update(row.pop("recursion_stats"))
         row.update(row.pop("counts"))
-        del row["_depth"]  # internal counter, always 0 after a call returns
         rows.append(row)
     return pl.DataFrame(rows)

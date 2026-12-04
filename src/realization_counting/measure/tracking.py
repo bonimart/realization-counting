@@ -1,55 +1,49 @@
 import functools
 import typing
 from contextlib import contextmanager
-from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from types import ModuleType
 from unittest.mock import patch
 
 
+class Stats(typing.Protocol):
+    def reset(self) -> None: ...
+    def update(self, *args: typing.Any, **kwargs: typing.Any) -> None: ...
+
+
 @dataclass
-class RecursionStats:
+class CallCount:
     calls: int = 0
-    weighted: int = 0
-    max_depth: int = 0
-    _depth: int = field(default=0, repr=False)
 
-    def reset(self):
-        self.calls = self.weighted = self.max_depth = self._depth = 0
+    def reset(self) -> None:
+        self.calls = 0
 
-    def export(self) -> typing.Self:
-        return deepcopy(self)
+    def update(self, *args, **kwargs) -> None:
+        self.calls += 1
 
 
-class TrackedFunction[**P, R](typing.Protocol):
+class TrackedFunction[S: Stats, **P, R](typing.Protocol):
     """Typing helper for functions wrapped inside `track_recursion` decorator."""
 
-    stats: RecursionStats
+    stats: S
 
     def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R: ...
 
 
-def track_recursion[**P, R](
-    weight: typing.Callable[..., int] = lambda *_, **__: 1,
-) -> typing.Callable[[typing.Callable[P, R]], TrackedFunction[P, R]]:
-    """Count calls to the decorated function and sum a per-call weight."""
+def track_recursion[S: Stats, **P, R](
+    stats: S,
+) -> typing.Callable[[typing.Callable[P, R]], TrackedFunction[S, P, R]]:
+    """Update of Stats before calling the internal function"""
 
-    def decorator(func: typing.Callable[P, R]) -> TrackedFunction[P, R]:
-        stats = RecursionStats()
+    def decorator(func: typing.Callable[P, R]) -> TrackedFunction[S, P, R]:
 
         @functools.wraps(func)
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-            stats.calls += 1
-            stats.weighted += weight(*args, **kwargs)
-            stats._depth += 1
-            stats.max_depth = max(stats._depth, stats.max_depth)
-            try:
-                return func(*args, **kwargs)
-            finally:
-                stats._depth -= 1
+            stats.update(*args, **kwargs)
+            return func(*args, **kwargs)
 
         wrapper.stats = stats  # ty: ignore[missing-attribute]
-        return typing.cast(TrackedFunction[P, R], wrapper)
+        return typing.cast(TrackedFunction[S, P, R], wrapper)
 
     return decorator
 
@@ -65,10 +59,7 @@ def patched[F: typing.Callable[..., typing.Any]](
 
 
 @contextmanager
-def tracked(
-    module: ModuleType,
-    name: str,
-    weight: typing.Callable[..., int] = lambda *_, **__: 1,
-) -> typing.Generator[RecursionStats]:
-    with patched(module, name, track_recursion(weight)) as func:
+def tracked[S: Stats](module: ModuleType, name: str, stats: S) -> typing.Generator[S]:
+    """Patch `module.name` with track_recursion and yield the stats of the decorator."""
+    with patched(module, name, track_recursion(stats)) as func:
         yield func.stats

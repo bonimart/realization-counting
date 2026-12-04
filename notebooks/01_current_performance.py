@@ -123,9 +123,9 @@ def _(mo):
 
 @app.cell
 def _(df):
-    df.select(
-        ["function_result", "execution_time_ms", "calls", "weighted", "max_depth"]
-    ).corr(label="cols").select(["cols", "execution_time_ms"])
+    df.select(["function_result", "execution_time_ms", "calls", "weighted"]).corr(
+        label="cols"
+    ).select(["cols", "execution_time_ms"])
 
 
 @app.cell
@@ -274,7 +274,7 @@ def _(graph, measure_realization_counting, pl, selectors):
             selector=pl.lit(name)
         )
         for name, selector in selectors.items()
-    ).select("selector", "execution_time_ms", "calls", "weighted", "max_depth")
+    ).select("selector", "execution_time_ms", "calls", "weighted")
 
 
 if __name__ == "__main__":
