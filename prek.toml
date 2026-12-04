@@ -1,8 +1,28 @@
 [[repos]]
-repo = "https://github.com/astral-sh/ruff-pre-commit"
-rev = "v0.17.4"
-hooks = [{ id = "ruff", args = ["--fix"] }, { id = "ruff-format" }]
-[[repos]]
-repo = "https://github.com/astral-sh/ty-pre-commit"
-rev = "v0.0.100"
-hooks = [{ id = "ty" }]
+repo = "local"
+[[repos.hooks]]
+entry = "uv run ruff check"
+id = "ruff"
+name = "ruff"
+language = "system"
+types = ["python"]
+[[repos.hooks]]
+entry = "uv run ruff format"
+id = "ruff-format"
+name = "ruff-format"
+language = "system"
+types = ["python"]
+[[repos.hooks]]
+entry = "uv run ty check"
+id = "ty"
+name = "ty"
+language = "system"
+types = ["python"]
+pass_filenames = false
+[[repos.hooks]]
+entry = "uv run pytest"
+id = "pytest"
+name = "pytest"
+language = "system"
+types = ["python"]
+pass_filenames = false
