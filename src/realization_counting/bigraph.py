@@ -15,9 +15,11 @@ def subgraphs(bigraph: Bigraph) -> tuple[Graph, Graph]:
 
 
 def neighbours(graph: Graph) -> dict[NodeId, Counter[NodeId]]:
-    """Returns neighbours of each node, weighted by the number of parallel edges."""
+    """Returns neighbours of each node, weighted by the number of parallel edges. Skips loops."""
     neighbours_ = defaultdict(Counter)
     for u, v in graph:
+        if u == v:
+            continue
         neighbours_[u][v] += 1
         neighbours_[v][u] += 1
     return neighbours_
@@ -56,4 +58,6 @@ def triangles_by_biedge(bigraph: Bigraph) -> Counter[BiedgeId]:
     A biedge is contained in a triangle if either of its edges are contained in a triangle.
     """
     left, right = subgraphs(bigraph)
-    return triangles_by_edge(left) + triangles_by_edge(right)
+    out = triangles_by_edge(left)
+    out.update(triangles_by_edge(right))
+    return out
