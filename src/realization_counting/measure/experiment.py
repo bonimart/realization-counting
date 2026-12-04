@@ -1,6 +1,8 @@
+import copy
 import time
 import typing
 from contextlib import ExitStack
+from dataclasses import dataclass
 
 import polars as pl
 import pyrigi
@@ -12,12 +14,13 @@ from realization_counting.measure.pyrigi_hooks import (
     select_first_with,
 )
 from realization_counting.measure.results import (
-    MeasurementResult,
+    GraphMeasurement,
     measurements_to_dataframe,
 )
 from realization_counting.measure.tracking import Stats, patched, tracked
 
 
+@dataclass
 class BigraphWeightedCallCount(Stats):
     calls: int = 0
     weighted: int = 0
@@ -34,11 +37,8 @@ def measure_graph_function(
     graphs: typing.Iterable[pyrigi.Graph],
     func: typing.Callable[[pyrigi.Graph], typing.Any],
     stats: Stats,
-) -> list[MeasurementResult]:
-    """Time `func` on each graph and record the recursion stats it produced.
-
-    `counters` are stats of helper functions; only their call counts are recorded.
-    """
+) -> list[GraphMeasurement]:
+    """Time `func` on each graph and record the recursion stats it produced."""
     measurements = []
     for graph in graphs:
         stats.reset()
@@ -46,11 +46,11 @@ def measure_graph_function(
         func_result = func(graph)
         exec_time = time.perf_counter() - start_time
         measurements.append(
-            MeasurementResult(
+            GraphMeasurement(
                 graph_id=graph.to_int(),
                 function_result=func_result,
                 execution_time_ms=exec_time * 1_000,
-                recursion_stats=stats,
+                recursion_stats=copy.copy(stats),
             )
         )
     return measurements
@@ -62,7 +62,6 @@ def measure_realization_counting(
     """Measure pyrigi's `number_of_realizations`, optionally overriding its biedge selection.
 
     Recursion calls are weighted by the number of biedges on input.
-    `split_steps` counts steps of the split enumeration, `laman_checks` pseudo-Laman checks.
     """
     with ExitStack() as stack:
         stats = stack.enter_context(

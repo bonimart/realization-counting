@@ -1,5 +1,5 @@
 import typing
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass
 
 import polars as pl
 
@@ -7,19 +7,20 @@ from realization_counting.measure.tracking import Stats
 
 
 @dataclass
-class MeasurementResult:
+class GraphMeasurement[S: Stats]:
     graph_id: int
     function_result: typing.Any
     execution_time_ms: float
-    recursion_stats: Stats
-    counts: dict[str, int] = field(default_factory=dict)
+    recursion_stats: S
+
+    def to_dict(self) -> dict:
+        return {
+            "graph_id": self.graph_id,
+            "function_result": self.function_result,
+            "execution_time_ms": self.execution_time_ms,
+            **vars(self.recursion_stats),
+        }
 
 
-def measurements_to_dataframe(measurements: list[MeasurementResult]) -> pl.DataFrame:
-    rows = []
-    for m in measurements:
-        row = asdict(m)
-        row.update(row.pop("recursion_stats"))
-        row.update(row.pop("counts"))
-        rows.append(row)
-    return pl.DataFrame(rows)
+def measurements_to_dataframe(measurements: list[GraphMeasurement]) -> pl.DataFrame:
+    return pl.DataFrame([measurement.to_dict() for measurement in measurements])
