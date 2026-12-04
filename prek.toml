@@ -1,13 +1,13 @@
 [[repos]]
 repo = "local"
 [[repos.hooks]]
-entry = "uv run ruff check"
+entry = "uv run ruff check --fix"
 id = "ruff"
 name = "ruff"
 language = "system"
 types = ["python"]
 [[repos.hooks]]
-entry = "uv run ruff format"
+entry = "uv run ruff format --fix"
 id = "ruff-format"
 name = "ruff-format"
 language = "system"
