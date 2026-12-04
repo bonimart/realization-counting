@@ -66,10 +66,10 @@ def scored(score: Score, min_biedges: int = 0) -> BiedgeSelector:
     return select
 
 
-SELECTOR_FACTORIES: dict[str, Callable[[], BiedgeSelector | None]] = {
-    "first": lambda: None,
-    "last": lambda: last,
-    "random": lambda: random_selector(random.Random(0)),
-    "fewest_triangles": lambda: scored(triangles, min_biedges=10),
-    "most_triangles": lambda: scored(negated(triangles), min_biedges=10),
+SELECTORS: dict[str, BiedgeSelector] = {
+    "first": first,
+    "last": last,
+    "random": random_selector(random.Random(0)),
+    "fewest_triangles": scored(triangles, min_biedges=10),
+    "most_triangles": scored(negated(triangles), min_biedges=10),
 }

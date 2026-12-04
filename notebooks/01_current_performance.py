@@ -21,11 +21,11 @@ def _():
     import polars as pl
     import pyrigi
 
-    from realization_counting.edge_selection import SELECTOR_FACTORIES
+    from realization_counting.edge_selection import SELECTORS
     from realization_counting.measure.experiment import measure_realization_counting
 
     return (
-        SELECTOR_FACTORIES,
+        SELECTORS,
         alt,
         measure_realization_counting,
         mo,
