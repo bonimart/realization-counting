@@ -1,4 +1,3 @@
-import itertools
 import time
 import typing
 from contextlib import ExitStack
@@ -19,30 +18,29 @@ from realization_counting.measure.results import (
 from realization_counting.measure.tracking import Stats, patched, tracked
 
 
-class WeightedCallCount(Stats):
+class BigraphWeightedCallCount(Stats):
     calls: int = 0
     weighted: int = 0
 
     def reset(self):
         self.calls = self.weighted = 0
 
-    def update(self, graph: pyrigi.Graph, *args, **kwargs):
+    def update(self, bigraph: list, *args, **kwargs):
         self.calls += 1
-        self.weighted += len(graph)
+        self.weighted += len(bigraph)
 
 
 def measure_graph_function(
     graphs: typing.Iterable[pyrigi.Graph],
     func: typing.Callable[[pyrigi.Graph], typing.Any],
     stats: Stats,
-    limit: int | None = None,
 ) -> list[MeasurementResult]:
     """Time `func` on each graph and record the recursion stats it produced.
 
     `counters` are stats of helper functions; only their call counts are recorded.
     """
     measurements = []
-    for graph in itertools.islice(graphs, limit):
+    for graph in graphs:
         stats.reset()
         start_time = time.perf_counter()
         func_result = func(graph)
@@ -68,7 +66,7 @@ def measure_realization_counting(
     """
     with ExitStack() as stack:
         stats = stack.enter_context(
-            tracked(rc, REALIZATION_COUNTING_REC, WeightedCallCount())
+            tracked(rc, REALIZATION_COUNTING_REC, BigraphWeightedCallCount())
         )
         if selector is not None:
             stack.enter_context(
