@@ -58,15 +58,9 @@ def fewest_triangles(biedge: Biedge, sides: list[_Side]) -> tuple[int, ...]:
     return (_triangles(biedge, sides),)
 
 
-def lowest_degree(biedge: Biedge, sides: list[_Side]) -> tuple[int, ...]:
-    min_degree = min(side.degree[n] for edge, side in zip(biedge, sides) for n in edge)
-    return (min_degree, _triangles(biedge, sides))
-
-
 SELECTOR_FACTORIES: dict[str, Callable[[], BiedgeSelector | None]] = {
     "first": lambda: None,
     "last": lambda: last,
     "random": lambda: random_selector(random.Random(0)),
     "fewest_triangles": lambda: scored(fewest_triangles, min_biedges=10),
-    "lowest_degree": lambda: scored(lowest_degree, min_biedges=10),
 }
