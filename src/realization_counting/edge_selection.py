@@ -35,32 +35,41 @@ class _Side:
         return len(self.neighbours[u] & self.neighbours[v])
 
 
-type Score = Callable[[Biedge, list[_Side]], tuple[int, ...]]
+type Score = Callable[[Biedge, list[_Side]], int]
+
+
+def triangles(biedge, sides: list[_Side]) -> int:
+    return sum(side.triangles(*edge) for edge, side in zip(biedge, sides))
+
+
+def negated(score: Score) -> Score:
+    return lambda biedge, sides: -score(biedge, sides)
 
 
 def scored(score: Score, min_biedges: int = 0) -> BiedgeSelector:
-    """Select the biedge with the lowest score, ties go to the lower index. ..."""
+    """
+    Select the biedge with the lowest score, ties go to the lower index.
+
+    For bigraphs with fewer than `min_biedges` biedges, the first biedge is selected
+    as score calculation may not pay off on smaller inputs.
+    """
 
     def select(bigraph: Bigraph) -> BiedgeId:
         if len(bigraph) < min_biedges:
             return 0
         sides = [_Side([biedge[s] for biedge in bigraph]) for s in (0, 1)]
-        return min(range(len(bigraph)), key=lambda i: score(bigraph[i], sides))
+        return min(
+            range(len(bigraph)),
+            key=lambda i: score(bigraph[i], sides),
+        )
 
     return select
-
-
-def _triangles(biedge, sides: list[_Side]) -> int:
-    return sum(side.triangles(*edge) for edge, side in zip(biedge, sides))
-
-
-def fewest_triangles(biedge: Biedge, sides: list[_Side]) -> tuple[int, ...]:
-    return (_triangles(biedge, sides),)
 
 
 SELECTOR_FACTORIES: dict[str, Callable[[], BiedgeSelector | None]] = {
     "first": lambda: None,
     "last": lambda: last,
     "random": lambda: random_selector(random.Random(0)),
-    "fewest_triangles": lambda: scored(fewest_triangles, min_biedges=10),
+    "fewest_triangles": lambda: scored(triangles, min_biedges=10),
+    "most_triangles": lambda: scored(negated(triangles), min_biedges=10),
 }
