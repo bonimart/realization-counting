@@ -1,4 +1,4 @@
-# Measures the effect of shuffling using selectors first, last, and fewest triangles
+# Measures the effect of shuffling using selectors first, last, fewest triangles, and most triangles
 command = "scripts/measure_realization_counting.py"
 
 [grid]
