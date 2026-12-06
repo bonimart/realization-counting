@@ -11,14 +11,14 @@ class GraphMeasurement[S: Stats]:
     graph_id: int
     function_result: typing.Any
     execution_time_ms: float
-    recursion_stats: S
+    recursion_stats: list[S]
 
     def to_dict(self) -> dict:
         return {
             "graph_id": self.graph_id,
             "function_result": self.function_result,
             "execution_time_ms": self.execution_time_ms,
-            **vars(self.recursion_stats),
+            **{k: v for s in self.recursion_stats for k, v in vars(s).items()},
         }
 
 

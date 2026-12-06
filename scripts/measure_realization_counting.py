@@ -32,6 +32,7 @@ def parse_args() -> argparse.Namespace:
         help="function picking the biedge to branch on",
     )
     parser.add_argument("--shuffle", action="store_true", help="shuffle nodes")
+    parser.add_argument("--memoize", action="store_true", help="apply memoization")
     parser.add_argument("--output", type=Path, help="CSV file to write results to")
     return parser.parse_args()
 

@@ -11,6 +11,8 @@ import pyrigi.graph._rigidity.realization_counting as rc
 from realization_counting.biedge_selection import BiedgeSelector
 from realization_counting.measure.pyrigi_hooks import (
     REALIZATION_COUNTING_REC,
+    CacheStats,
+    memoized,
     select_first_with,
 )
 from realization_counting.measure.results import (
@@ -36,12 +38,13 @@ class BigraphWeightedCallCount(Stats):
 def measure_graph_function(
     graphs: typing.Iterable[pyrigi.Graph],
     func: typing.Callable[[pyrigi.Graph], typing.Any],
-    stats: Stats,
+    stats: typing.Iterable[Stats],
 ) -> list[GraphMeasurement]:
     """Time `func` on each graph and record the recursion stats it produced."""
     measurements = []
     for graph in graphs:
-        stats.reset()
+        for stat in stats:
+            stat.reset()
         start_time = time.perf_counter()
         func_result = func(graph)
         exec_time = time.perf_counter() - start_time
@@ -50,27 +53,38 @@ def measure_graph_function(
                 graph_id=graph.to_int(),
                 function_result=func_result,
                 execution_time_ms=exec_time * 1_000,
-                recursion_stats=copy.copy(stats),
+                recursion_stats=[copy.copy(stat) for stat in stats],
             )
         )
     return measurements
 
 
 def measure_realization_counting(
-    graphs: typing.Iterable[pyrigi.Graph], selector: BiedgeSelector | None = None
+    graphs: typing.Iterable[pyrigi.Graph],
+    selector: BiedgeSelector | None = None,
+    memoize: bool = False,
 ) -> pl.DataFrame:
     """Measure pyrigi's `number_of_realizations`, optionally overriding its biedge selection.
 
     Recursion calls are weighted by the number of biedges on input.
     """
     with ExitStack() as stack:
-        stats = stack.enter_context(
-            tracked(rc, REALIZATION_COUNTING_REC, BigraphWeightedCallCount())
-        )
+        stats: list[Stats] = []
         if selector is not None:
             stack.enter_context(
                 patched(rc, REALIZATION_COUNTING_REC, select_first_with(selector))
             )
+        if memoize:
+            cache_stats = CacheStats()
+            stack.enter_context(
+                patched(rc, REALIZATION_COUNTING_REC, memoized(cache_stats))
+            )
+            stats.append(cache_stats)
+        stats.append(
+            stack.enter_context(
+                tracked(rc, REALIZATION_COUNTING_REC, BigraphWeightedCallCount())
+            )
+        )
         return measurements_to_dataframe(
             measure_graph_function(graphs, rc.number_of_realizations, stats)
         )
