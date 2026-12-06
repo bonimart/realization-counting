@@ -1,6 +1,10 @@
+import pyrigi
 import pytest
+from pyrigi import graphDB
 
 from realization_counting.bigraph import (
+    from_networkx,
+    from_subgraphs,
     neighbours,
     subgraphs,
     triangles_by_biedge,
@@ -9,8 +13,32 @@ from realization_counting.bigraph import (
 
 
 @pytest.mark.parametrize(
+    "left, right",
+    [[graphDB.Complete(2), graphDB.Complete(3)], [graphDB.Cycle(4), graphDB.Diamond()]],
+)
+def test_from_subgraphs_throws_on_different_length(left, right):
+    with pytest.raises(ValueError):
+        from_subgraphs(left, right)
+
+
+@pytest.mark.parametrize(
+    "left, right, bigraph",
+    [
+        [graphDB.Complete(2), graphDB.Complete(2), [((0, 1), (0, 1))]],
+    ],
+)
+def test_from_subgraphs(left, right, bigraph):
+    assert from_subgraphs(left, right) == bigraph
+
+
+@pytest.mark.parametrize(
     "bigraph, left, right",
     [
+        [
+            from_subgraphs(graphDB.Complete(3), graphDB.Complete(3)),
+            from_networkx(graphDB.Complete(3)),
+            from_networkx(graphDB.Complete(3)),
+        ],
         [
             [((0, 1), (1, 0))],
             [(0, 1)],
@@ -37,8 +65,11 @@ def test_neighbours(graph, result):
     "graph, result",
     [
         [[(0, 1)], {0: 0}],
-        [[(0, 1), (1, 2), (2, 0)], {0: 1, 1: 1, 2: 1}],  # 1 triangle
-        [[(0, 1), (1, 2), (2, 0), (0, 0)], {0: 1, 1: 1, 2: 1, 3: 0}],  # loop
+        [from_networkx(graphDB.Complete(3)), {0: 1, 1: 1, 2: 1}],  # 1 triangle
+        [
+            from_networkx(graphDB.Complete(3) + pyrigi.Graph([(2, 2)])),
+            {0: 1, 1: 1, 2: 1, 3: 0},
+        ],  # loop
         [[(0, 1), (1, 2), (2, 0), (2, 0)], {0: 2, 1: 2, 2: 1, 3: 1}],  # parallel edge
     ],
 )
