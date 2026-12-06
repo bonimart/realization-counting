@@ -83,6 +83,12 @@ def triangles_by_biedge(bigraph: Bigraph) -> Counter[BiedgeId]:
 
 
 def certificate_key(bigraph: Bigraph) -> tuple[int, int, int, bytes]:
+    """
+    Normalizes a bigraph and calculates its certificate key.
+
+    To mimic the identity mapping between biedges, new nodes per each biedge are created,
+    thus converting the bigraph to a vertex-colored graph.
+    """
     m = len(bigraph)
     left: dict[int, int] = {}
     right: dict[int, int] = {}
