@@ -3,6 +3,8 @@ import pytest
 from pyrigi import graphDB
 
 from realization_counting.bigraph import (
+    Bigraph,
+    certificate_key,
     from_networkx,
     from_subgraphs,
     neighbours,
@@ -97,3 +99,24 @@ def test_triangles_by_edge(graph, result):
 )
 def test_triangles_by_biedge(bigraph, result):
     assert triangles_by_biedge(bigraph) == result
+
+
+def inc_node_numbers(bigraph: Bigraph) -> Bigraph:
+    out = []
+    for (u1, v1), (u2, v2) in bigraph:
+        out.append(((u1 + 1, v1 + 1), (u2 + 1, v2 + 1)))
+    return out
+
+
+@pytest.mark.parametrize(
+    "b1, b2",
+    [
+        [[((0, 1), (0, 1))], [((1, 2), (1, 2))]],
+        [
+            from_subgraphs(graphDB.Complete(7), graphDB.Complete(7)),
+            inc_node_numbers(from_subgraphs(graphDB.Complete(7), graphDB.Complete(7))),
+        ],
+    ],
+)
+def test_certificate_key_labelling_invariance(b1, b2):
+    assert certificate_key(b1) == certificate_key(b2)
