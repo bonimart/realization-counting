@@ -1,5 +1,8 @@
 from collections import Counter, defaultdict
 
+import networkx as nx
+import pynauty
+
 type BiedgeId = int
 type EdgeId = int
 type NodeId = int
@@ -7,6 +10,22 @@ type Edge = tuple[NodeId, NodeId]
 type Graph = list[Edge]
 type Biedge = tuple[Edge, Edge]
 type Bigraph = list[Biedge]
+
+
+def from_networkx(graph: nx.Graph) -> Graph:
+    return list(graph.edges)
+
+
+def from_subgraphs(left: nx.Graph, right: nx.Graph) -> Bigraph:
+    """Assumes the mapping between edges is determined by the order of the graph.edges iterator for simplicity."""
+    if left.number_of_edges() != right.number_of_edges():
+        raise ValueError(
+            "Cannot create a bigraph from graphs with different numbers of edges."
+        )
+    biedges = []
+    for e1, e2 in zip(left.edges, right.edges, strict=True):
+        biedges.append((e1, e2))
+    return biedges
 
 
 def subgraphs(bigraph: Bigraph) -> tuple[Graph, Graph]:
@@ -61,3 +80,30 @@ def triangles_by_biedge(bigraph: Bigraph) -> Counter[BiedgeId]:
     out = triangles_by_edge(left)
     out.update(triangles_by_edge(right))
     return out
+
+
+def certificate_key(bigraph: Bigraph) -> tuple[int, int, int, bytes]:
+    m = len(bigraph)
+    left: dict[int, int] = {}
+    right: dict[int, int] = {}
+    for (a, b), (c, d) in bigraph:
+        for x in (a, b):
+            left.setdefault(x, len(left))
+        for x in (c, d):
+            right.setdefault(x, len(right))
+    nl, nr = len(left), len(right)
+    # ids: middle 0..m-1, left m..m+nl-1, right m+nl..
+    adj = {
+        i: list({m + left[a], m + left[b], m + nl + right[c], m + nl + right[d]})
+        for i, ((a, b), (c, d)) in enumerate(bigraph)
+    }
+    g = pynauty.Graph(
+        m + nl + nr,
+        adjacency_dict=adj,
+        vertex_coloring=[
+            set(range(m)),
+            set(range(m, m + nl)),
+            set(range(m + nl, m + nl + nr)),
+        ],
+    )
+    return (m, nl, nr, pynauty.certificate(g))
