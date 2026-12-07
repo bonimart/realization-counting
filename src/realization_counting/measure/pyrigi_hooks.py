@@ -61,3 +61,42 @@ def memoized(stats: CacheStats):
         return wrapper
 
     return decorator
+
+
+@dataclass
+class PseudoLamanStats(Stats):
+    calls: int = 0
+    weighted: int = 0
+    passed: int = 0
+
+    def reset(self) -> None:
+        self.calls = self.weighted = self.passed = 0
+
+    def update(self, bigraph: Bigraph, result: bool):
+        self.calls += 1
+        self.weighted += len(bigraph)
+        self.passed += result
+
+    def export(self):
+        return {
+            "pseudo_laman_calls": self.calls,
+            "pseudo_laman_weighted": self.weighted,
+            "pseudo_laman_passed": self.passed,
+        }
+
+
+def track_pseudo_laman(stats: PseudoLamanStats):
+    """Record each pseudo-Laman check together with its outcome."""
+
+    def decorator(
+        func: typing.Callable[[Bigraph], bool],
+    ) -> typing.Callable[[Bigraph], bool]:
+        @functools.wraps(func)
+        def wrapper(bigraph: Bigraph) -> bool:
+            result = func(bigraph)
+            stats.update(bigraph, result)
+            return result
+
+        return wrapper
+
+    return decorator

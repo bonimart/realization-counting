@@ -11,8 +11,10 @@ from realization_counting.biedge_selection import BiedgeSelector
 from realization_counting.measure.pyrigi_hooks import (
     REALIZATION_COUNTING_REC,
     CacheStats,
+    PseudoLamanStats,
     memoized,
     select_first_with,
+    track_pseudo_laman,
 )
 from realization_counting.measure.results import (
     GraphMeasurement,
@@ -23,6 +25,7 @@ from realization_counting.measure.tracking import Stats, patched, tracked
 
 @dataclass
 class BigraphWeightedCallCount(Stats):
+    prefix: str = ""
     calls: int = 0
     weighted: int = 0
 
@@ -34,7 +37,10 @@ class BigraphWeightedCallCount(Stats):
         self.weighted += len(bigraph)
 
     def export(self):
-        return {"calls": self.calls, "weighted": self.weighted}
+        return {
+            f"{self.prefix}calls": self.calls,
+            f"{self.prefix}weighted": self.weighted,
+        }
 
 
 def merge_exports(stats: typing.Iterable[Stats]) -> dict[str, typing.Any]:
@@ -97,6 +103,22 @@ def measure_realization_counting(
                 tracked(rc, REALIZATION_COUNTING_REC, BigraphWeightedCallCount())
             )
         )
+        for helper, prefix in [
+            ("_bigraph_contract_delete", "contract_delete_"),
+            ("_bigraph_delete_contract", "delete_contract_"),
+        ]:
+            stats.append(
+                stack.enter_context(
+                    tracked(rc, helper, BigraphWeightedCallCount(prefix=prefix))
+                )
+            )
+        pseudo_laman_stats = PseudoLamanStats()
+        stack.enter_context(
+            patched(
+                rc, "_bigraph_is_pseudo_laman", track_pseudo_laman(pseudo_laman_stats)
+            )
+        )
+        stats.append(pseudo_laman_stats)
         return measurements_to_dataframe(
             measure_graph_function(graphs, rc.number_of_realizations, stats)
         )
