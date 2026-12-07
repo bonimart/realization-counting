@@ -1,6 +1,6 @@
 import functools
 import typing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from realization_counting.biedge_selection import BiedgeSelector
 from realization_counting.bigraph import Bigraph, certificate_key
@@ -29,9 +29,11 @@ def select_first_with(selector: BiedgeSelector):
 class CacheStats(Stats):
     cache_hits: int = 0
     cache_misses: int = 0
+    cache: dict = field(default_factory=dict, repr=False)
 
     def reset(self) -> None:
         self.cache_hits = self.cache_misses = 0
+        self.cache.clear()
 
     def update(self, hit: bool):
         if hit:
@@ -39,21 +41,22 @@ class CacheStats(Stats):
         else:
             self.cache_misses += 1
 
+    def export(self):
+        return {"cache_hits": self.cache_hits, "cache_misses": self.cache_misses}
+
 
 def memoized(stats: CacheStats):
-    cache = {}
-
     def decorator[**P, R](
         func: typing.Callable[typing.Concatenate[Bigraph, P], R],
     ) -> typing.Callable[typing.Concatenate[Bigraph, P], R]:
         def wrapper(bigraph: Bigraph, *args: P.args, **kwargs: P.kwargs) -> R:
             key = certificate_key(bigraph)
-            cache_hit = key in cache
+            cache_hit = key in stats.cache
             stats.update(cache_hit)
             if cache_hit:
-                return cache[key]
-            cache[key] = func(bigraph, *args, **kwargs)
-            return cache[key]
+                return stats.cache[key]
+            stats.cache[key] = func(bigraph, *args, **kwargs)
+            return stats.cache[key]
 
         return wrapper
 

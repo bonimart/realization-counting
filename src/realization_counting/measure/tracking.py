@@ -9,6 +9,7 @@ from unittest.mock import patch
 class Stats(typing.Protocol):
     def reset(self) -> None: ...
     def update(self, *args: typing.Any, **kwargs: typing.Any) -> None: ...
+    def export(self) -> dict[str, typing.Any]: ...
 
 
 @dataclass
@@ -20,6 +21,9 @@ class CallCount:
 
     def update(self, *args, **kwargs) -> None:
         self.calls += 1
+
+    def export(self) -> dict:
+        return {"calls": self.calls}
 
 
 class TrackedFunction[S: Stats, **P, R](typing.Protocol):

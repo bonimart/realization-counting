@@ -1,4 +1,3 @@
-import copy
 import time
 import typing
 from contextlib import ExitStack
@@ -34,6 +33,19 @@ class BigraphWeightedCallCount(Stats):
         self.calls += 1
         self.weighted += len(bigraph)
 
+    def export(self):
+        return {"calls": self.calls, "weighted": self.weighted}
+
+
+def merge_exports(stats: typing.Iterable[Stats]) -> dict[str, typing.Any]:
+    merged: dict[str, typing.Any] = {}
+    for s in stats:
+        exported = s.export()
+        if dupes := merged.keys() & exported.keys():
+            raise ValueError(f"duplicate stat keys: {dupes}")
+        merged |= exported
+    return merged
+
 
 def measure_graph_function(
     graphs: typing.Iterable[pyrigi.Graph],
@@ -53,7 +65,7 @@ def measure_graph_function(
                 graph_id=graph.to_int(),
                 function_result=func_result,
                 execution_time_ms=exec_time * 1_000,
-                recursion_stats=[copy.copy(stat) for stat in stats],
+                recursion_stats=merge_exports(stats),
             )
         )
     return measurements

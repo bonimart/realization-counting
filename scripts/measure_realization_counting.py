@@ -47,7 +47,9 @@ def main() -> None:
         )
     graphs = list(preprocess(read_min_rigid_graphs(args.max_nodes), *preprocessing))
     print(f"Measuring {len(graphs)} graphs with selector {args.selector}")
-    results = measure_realization_counting(graphs, SELECTORS[args.selector])
+    results = measure_realization_counting(
+        graphs, SELECTORS[args.selector], memoize=args.memoize
+    )
 
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
