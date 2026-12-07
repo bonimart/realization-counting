@@ -1,7 +1,7 @@
 import marimo
 
 __generated_with = "0.25.0"
-app = marimo.App(width="medium")
+app = marimo.App(width="full")
 
 
 @app.cell(hide_code=True)
@@ -202,7 +202,7 @@ def _(COLORS, ORDER, alt, df, pl):
         .mark_rule(strokeDash=[4, 4], color="#9c9c9c")
         .encode(y="y:Q")
     )
-    (_one + _points).properties(width=520, height=360).interactive()
+    (_one + _points).properties(width="container", height=600).interactive()
     return (ratios,)
 
 
@@ -250,7 +250,7 @@ def _(COLORS, ORDER, alt, ratios, pl):
             legend=alt.Legend(title=None, orient="top"),
         ),
         tooltip=["strategy:N", "count():Q"],
-    ).properties(width=520, height=260)
+    ).properties(width="container", height=450)
 
 
 @app.cell(hide_code=True)
@@ -302,7 +302,7 @@ def _(COLORS, ORDER, alt, df, pl, window):
             alt.Tooltip("hit_rate:Q", format=".1%"),
             alt.Tooltip("rolling_hit_rate:Q", format=".1%"),
         ],
-    ).properties(width=520, height=280).interactive()
+    ).properties(width="container", height=450).interactive()
 
 
 @app.cell
@@ -323,7 +323,7 @@ def _(COLORS, ORDER, alt, df, pl):
             "strategy:N",
             alt.Tooltip("cumulative_time_s:Q", format=".1f"),
         ],
-    ).properties(width=520, height=280, title="Cumulative execution time")
+    ).properties(width="container", height=450, title="Cumulative execution time")
 
 
 @app.cell(hide_code=True)

@@ -1,7 +1,7 @@
 import marimo
 
 __generated_with = "0.25.0"
-app = marimo.App(width="medium")
+app = marimo.App(width="full")
 
 
 @app.cell
@@ -85,7 +85,7 @@ def _(alt, df, n, pl):
         labels = base.mark_text(baseline="bottom", dy=-2).encode(
             text=alt.Text("value:Q", format=".0f")
         )
-        return (bars + labels).properties(width=150 * n_selectors, height=140)
+        return (bars + labels).properties(width=300 * n_selectors, height=150)
 
     alt.vconcat(
         *(metric_row(m, i == 0) for i, m in enumerate(metrics.values())),
@@ -187,11 +187,6 @@ def _(df, pl, pyrigi):
         print("graphs are sorted in ascending order by their degree")
     else:
         print("graphs aren't sorted in ascending order by their degree")
-
-
-@app.cell
-def _():
-    return
 
 
 if __name__ == "__main__":
