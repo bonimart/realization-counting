@@ -1,9 +1,10 @@
 import functools
 import typing
+from copy import copy
 from dataclasses import dataclass, field
 
 from realization_counting.biedge_selection import BiedgeSelector
-from realization_counting.bigraph import Bigraph, certificate_key
+from realization_counting.bigraph import Biedge, Bigraph, certificate_key
 from realization_counting.measure.tracking import Stats
 
 REALIZATION_COUNTING_REC = "_number_of_plane_realizations_min_rigid_dim_2_rec"
@@ -100,3 +101,13 @@ def track_pseudo_laman(stats: PseudoLamanStats):
         return wrapper
 
     return decorator
+
+
+def remove_biedges_from_end(biedges: Bigraph, select: list[Biedge]) -> Bigraph:
+    """Replace pyrigi's `_remove_biedges`, searching from the end but keeping the order."""
+    rest = copy(biedges)
+    rest.reverse()
+    for be in select:
+        rest.remove(be)
+    rest.reverse()
+    return rest

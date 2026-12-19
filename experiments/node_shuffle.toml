@@ -2,6 +2,7 @@
 command = "scripts/measure_realization_counting.py"
 
 [grid]
-max_nodes = [9]
-selector = ["first", "last", "fewest_triangles", "most_triangles"]
-shuffle = [true, false]
+node_count = [9]
+selector = ["first", "last", "random"]
+remove_from_end = [true, false]
+shuffle = [false, 1, 2, 3, 4, 5]
