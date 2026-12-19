@@ -108,8 +108,9 @@ def _(alt, df, n, pl):
         "execution_time_ms": "measurement time [ms]",
     }
     totals = (
-        df.group_by(["selector", "is_shuffled"])
-        .agg(pl.col(list(metrics)).mean())
+        df.filter(pl.col("nodes") == 9)
+        .group_by(["selector", "is_shuffled"])
+        .agg(pl.col(list(metrics)).median())
         .unpivot(index=["selector", "is_shuffled"], variable_name="metric")
         .with_columns(pl.col("metric").replace_strict(metrics))
     )
