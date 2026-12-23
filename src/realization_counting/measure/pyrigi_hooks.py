@@ -1,6 +1,9 @@
 import functools
+import random
 import typing
 from dataclasses import dataclass, field
+
+import networkx as nx
 
 from realization_counting.biedge_selection import BiedgeSelector
 from realization_counting.bigraph import Bigraph, certificate_key
@@ -96,6 +99,18 @@ def track_pseudo_laman(stats: PseudoLamanStats):
             result = func(bigraph)
             stats.update(bigraph, result)
             return result
+
+        return wrapper
+
+    return decorator
+
+
+def shuffle_biedges_with(rng: random.Random):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(graph: nx.Graph) -> list:
+            biedges = func(graph)
+            return rng.sample(biedges, len(biedges))
 
         return wrapper
 

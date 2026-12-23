@@ -10,7 +10,6 @@ from realization_counting.measure.experiment import measure_realization_counting
 from realization_counting.measure.preprocess import (
     has_no_zero_extension,
     preprocess,
-    shuffle_nodes,
 )
 from realization_counting.min_rigid_graphs.download import download_min_rigid_graphs
 from realization_counting.min_rigid_graphs.load import read_min_rigid_graphs
@@ -48,10 +47,6 @@ def main() -> None:
     args = parse_args()
     download_min_rigid_graphs()
     preprocessing = [partial(filter, has_no_zero_extension)]
-    if args.shuffle is not None:
-        preprocessing.append(
-            partial(map, partial(shuffle_nodes, rng=random.Random(args.shuffle)))
-        )
     graphs = list(
         preprocess(
             read_min_rigid_graphs(
@@ -65,6 +60,9 @@ def main() -> None:
         graphs,
         SELECTORS[args.selector],
         memoize=args.memoize,
+        shuffle_biedges=random.Random(args.shuffle)
+        if args.shuffle is not None
+        else None,
     )
 
     if args.output:

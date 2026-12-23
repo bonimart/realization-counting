@@ -1,3 +1,4 @@
+import random
 import time
 import typing
 from contextlib import ExitStack
@@ -14,6 +15,7 @@ from realization_counting.measure.pyrigi_hooks import (
     PseudoLamanStats,
     memoized,
     select_first_with,
+    shuffle_biedges_with,
     track_pseudo_laman,
 )
 from realization_counting.measure.results import (
@@ -81,6 +83,7 @@ def measure_realization_counting(
     graphs: typing.Iterable[pyrigi.Graph],
     selector: BiedgeSelector | None = None,
     memoize: bool = False,
+    shuffle_biedges: random.Random | None = None,
 ) -> pl.DataFrame:
     """Measure pyrigi's `number_of_realizations`, optionally overriding its biedge selection.
 
@@ -98,6 +101,11 @@ def measure_realization_counting(
                 patched(rc, REALIZATION_COUNTING_REC, memoized(cache_stats))
             )
             stats.append(cache_stats)
+        if shuffle_biedges is not None:
+            stack.enter_context(
+                patched(rc, "_graph_to_bigraph", shuffle_biedges_with(shuffle_biedges))
+            )
+
         stats.append(
             stack.enter_context(
                 tracked(rc, REALIZATION_COUNTING_REC, BigraphWeightedCallCount())
