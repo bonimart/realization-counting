@@ -40,11 +40,6 @@ def parse_args() -> argparse.Namespace:
         help="shuffle nodes, optionally with a given random seed (default: %(const)s)",
     )
     parser.add_argument("--memoize", action="store_true", help="apply memoization")
-    parser.add_argument(
-        "--remove-from-end",
-        action="store_true",
-        help="search for biedges to remove from the end of the edgelist",
-    )
     parser.add_argument("--output", type=Path, help="CSV file to write results to")
     return parser.parse_args()
 
@@ -70,7 +65,6 @@ def main() -> None:
         graphs,
         SELECTORS[args.selector],
         memoize=args.memoize,
-        remove_from_end=args.remove_from_end,
     )
 
     if args.output:

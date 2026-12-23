@@ -4,5 +4,4 @@ command = "scripts/measure_realization_counting.py"
 [grid]
 node_count = [9]
 selector = ["first", "last", "random"]
-remove_from_end = [true, false]
 shuffle = [false, 1, 2, 3, 4, 5]

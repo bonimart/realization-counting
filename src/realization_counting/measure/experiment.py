@@ -13,7 +13,6 @@ from realization_counting.measure.pyrigi_hooks import (
     CacheStats,
     PseudoLamanStats,
     memoized,
-    remove_biedges_from_end,
     select_first_with,
     track_pseudo_laman,
 )
@@ -82,7 +81,6 @@ def measure_realization_counting(
     graphs: typing.Iterable[pyrigi.Graph],
     selector: BiedgeSelector | None = None,
     memoize: bool = False,
-    remove_from_end: bool = False,
 ) -> pl.DataFrame:
     """Measure pyrigi's `number_of_realizations`, optionally overriding its biedge selection.
 
@@ -100,10 +98,6 @@ def measure_realization_counting(
                 patched(rc, REALIZATION_COUNTING_REC, memoized(cache_stats))
             )
             stats.append(cache_stats)
-        if remove_from_end:
-            stack.enter_context(
-                patched(rc, "_remove_biedges", lambda _: remove_biedges_from_end)
-            )
         stats.append(
             stack.enter_context(
                 tracked(rc, REALIZATION_COUNTING_REC, BigraphWeightedCallCount())
