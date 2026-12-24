@@ -20,18 +20,18 @@ def _():
 
 @app.cell
 def _(Path, mo):
-    DATA_DIR = Path("./data/node_shuffle/")
+    DATA_DIR = Path("./data/biedge_shuffle/")
 
     def file_params(file):
         return dict(item.split("=", 1) for item in file.stem.split(","))
 
     _available = sorted(
-        {int(file_params(f)["max_nodes"]) for f in DATA_DIR.glob("max_nodes=*.csv")}
+        {int(file_params(f)["node_count"]) for f in DATA_DIR.glob("node_count=*.csv")}
     )
     n_dropdown = mo.ui.dropdown(
         options=[str(v) for v in _available],
         value=str(9 if 9 in _available else _available[-1]),
-        label="Maximum number of nodes: ",
+        label="Node count: ",
     )
     n_dropdown
     return DATA_DIR, file_params, n_dropdown
@@ -44,14 +44,11 @@ def _(DATA_DIR, file_params, n_dropdown, pl):
         (
             pl.read_csv(file).with_columns(
                 pl.lit(file_params(file)["selector"]).alias("selector"),
-                pl.lit(file_params(file)["shuffle"]).alias("is_shuffled"),
+                pl.lit(file_params(file)["shuffle"]).alias("shuffle"),
             )
-            for file in sorted(DATA_DIR.glob(f"max_nodes={n},*.csv"))
+            for file in sorted(DATA_DIR.glob(f"node_count={n},*.csv"))
         ),
         how="diagonal_relaxed",
-    ).with_columns(
-        # graph_id is the upper-triangle adjacency bitmask; Laman graphs have 2n-3 edges
-        nodes=((pl.col("graph_id").bitwise_count_ones() + 3) // 2).cast(pl.Int64)
     )
     df
     return df, n
@@ -59,16 +56,24 @@ def _(DATA_DIR, file_params, n_dropdown, pl):
 
 @app.cell
 def _(df, pl):
-    _cols = ["function_result", "execution_time_ms", "calls", "weighted"]
+    df.filter(pl.col("graph_id") == 2993854888, pl.col("shuffle") == "false")
+
+
+@app.cell
+def _(df, pl):
+    _cols = ["execution_time_ms", "calls", "weighted"]
+    _keys = ["selector", "graph_id"]
+    # each ordered run is paired with the mean over all shuffle seeds of the same graph
     paired = (
-        df.filter(pl.col("is_shuffled") == "false")
-        .select("selector", "graph_id", "nodes", *_cols)
+        df.filter(pl.col("shuffle") == "false")
+        .select(*_keys, *_cols)
         .join(
-            df.filter(pl.col("is_shuffled") == "true").select(
-                "selector", "graph_id", *_cols
-            ),
-            on=["selector", "graph_id"],
+            df.filter(pl.col("shuffle") != "false")
+            .group_by(_keys)
+            .agg(pl.col(_cols).mean()),
+            on=_keys,
             suffix="_shuffled",
+            validate="1:1",
         )
         .with_columns(
             calls_ratio=pl.col("calls_shuffled") / pl.col("calls"),
@@ -80,26 +85,6 @@ def _(df, pl):
     return (paired,)
 
 
-@app.cell(hide_code=True)
-def _(df, mo, paired, pl):
-    _expected = df.filter(pl.col("is_shuffled") == "false").height
-    _mismatch = paired.filter(
-        pl.col("function_result") != pl.col("function_result_shuffled")
-    )
-    _unpaired = _expected - paired.height
-    _ok = _mismatch.is_empty() and _unpaired == 0
-    mo.callout(
-        mo.md(
-            f"All {paired.height} (selector, graph) pairs return the same number of realizations "
-            "with and without node shuffling."
-            if _ok
-            else f"**{_mismatch.height}** pairs return different realization counts after shuffling, "
-            f"and **{_unpaired}** ordered runs have no shuffled counterpart."
-        ),
-        kind="success" if _ok else "danger",
-    )
-
-
 @app.cell
 def _(alt, df, n, pl):
     metrics = {
@@ -107,18 +92,38 @@ def _(alt, df, n, pl):
         "weighted": "weighted",
         "execution_time_ms": "measurement time [ms]",
     }
+    _keys = ["selector", "shuffled"]
+    # median over graphs for each seed, then mean (and min/max) over the seeds
     totals = (
-        df.filter(pl.col("nodes") == 9)
-        .group_by(["selector", "is_shuffled"])
+        df.with_columns(shuffled=pl.col("shuffle") != "false")
+        .group_by([*_keys, "shuffle"])
         .agg(pl.col(list(metrics)).median())
-        .unpivot(index=["selector", "is_shuffled"], variable_name="metric")
-        .with_columns(pl.col("metric").replace_strict(metrics))
+        .unpivot(index=[*_keys, "shuffle"], variable_name="metric")
+        .group_by([*_keys, "metric"])
+        .agg(
+            value=pl.col("value").mean(),
+            low=pl.col("value").min(),
+            high=pl.col("value").max(),
+            runs=pl.len(),
+        )
+        .with_columns(
+            pl.col("metric").replace_strict(metrics),
+            variant=pl.when("shuffled")
+            .then(pl.lit("shuffled (seed mean)"))
+            .otherwise(pl.lit("ordered")),
+        )
+        .sort([*_keys, "metric"])
     )
 
     n_selectors = totals["selector"].n_unique()
+    variant_colors = {
+        "ordered": "#3182bd",
+        "shuffled (seed mean)": "#e6550d",
+    }
 
     def metric_row(metric, show_header):
-        base = alt.Chart(totals.filter(pl.col("metric") == metric)).encode(
+        data = totals.filter(pl.col("metric") == metric)
+        base = alt.Chart(data).encode(
             x=alt.X(
                 "selector:N",
                 title=None,
@@ -133,30 +138,51 @@ def _(alt, df, n, pl):
                 ),
             ),
             xOffset=alt.XOffset(
-                "is_shuffled:N",
+                "variant:N",
+                sort=list(variant_colors),
                 scale=alt.Scale(paddingInner=0.25, paddingOuter=0.3),
             ),
+        )
+        bars = base.mark_bar().encode(
             y=alt.Y(
                 "value:Q",
                 title=metric,
-                scale=alt.Scale(
-                    domainMax=totals.filter(pl.col("metric") == metric)["value"].max()
-                    * 1.15
-                ),
+                scale=alt.Scale(domainMax=data["high"].max() * 1.15),
             ),
-            color=alt.Color("is_shuffled:N", title="shuffled"),
+            color=alt.Color(
+                "variant:N",
+                title="variant",
+                scale=alt.Scale(
+                    domain=list(variant_colors), range=list(variant_colors.values())
+                ),
+                legend=alt.Legend(labelLimit=300),
+            ),
+            tooltip=[
+                "selector:N",
+                "variant:N",
+                alt.Tooltip("value:Q", format=".1f"),
+                alt.Tooltip("low:Q", title="lowest seed", format=".1f"),
+                alt.Tooltip("high:Q", title="highest seed", format=".1f"),
+                alt.Tooltip("runs:Q", title="runs averaged"),
+            ],
         )
-        bars = base.mark_bar()
+        seed_range = (
+            base.transform_filter("datum.shuffled")
+            .mark_rule(color="#333333")
+            .encode(y="low:Q", y2="high:Q")
+        )
         labels = base.mark_text(baseline="bottom", dy=-2).encode(
-            text=alt.Text("value:Q", format=".0f")
+            y="high:Q", text=alt.Text("value:Q", format=".0f")
         )
-        return (bars + labels).properties(width=300 * n_selectors, height=150)
+        return (bars + seed_range + labels).properties(
+            width=300 * n_selectors, height=150
+        )
 
     alt.vconcat(
         *(metric_row(m, i == 0) for i, m in enumerate(metrics.values())),
         title=alt.Title(
-            "Node shuffle: means per selector",
-            subtitle=f"max_nodes={n}",
+            "Biedge shuffle: median graph per selector",
+            subtitle=f"node_count={n}; shuffled bars are means over seeds, lines span the lowest to highest seed",
             anchor="start",
             fontSize=16,
         ),
@@ -166,12 +192,45 @@ def _(alt, df, n, pl):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    ## Do `first` and `last` perform the same after shuffling?
+
+    Both selectors are compared on the same graph and the same shuffle seed.
+    If biedge order is the only thing separating them, the last / first ratios should be close to 1 for every seed, but not for `shuffle=false`.
+    """)
+
+
+@app.cell
+def _(df, pl):
+    _cols = ["calls", "weighted", "execution_time_ms"]
+    _keys = ["shuffle", "graph_id"]
+    df.filter(pl.col("selector") == "first").select(*_keys, *_cols).join(
+        df.filter(pl.col("selector") == "last").select(*_keys, *_cols),
+        on=_keys,
+        suffix="_last",
+        validate="1:1",
+    ).group_by("shuffle").agg(
+        graphs=pl.len(),
+        calls_median_first=pl.col("calls").median(),
+        calls_median_last=pl.col("calls_last").median(),
+        calls_ratio_median=(pl.col("calls_last") / pl.col("calls")).median(),
+        weighted_ratio_median=(pl.col("weighted_last") / pl.col("weighted")).median(),
+        time_ratio_median=(
+            pl.col("execution_time_ms_last") / pl.col("execution_time_ms")
+        ).median(),
+        total_calls_ratio=pl.col("calls_last").sum() / pl.col("calls").sum(),
+    ).sort("shuffle", descending=True)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     ## Per-graph effect of shuffling
 
-    Means hide how much individual graphs move. Every graph is paired with its own shuffled run (same `graph_id`, same selector).
-    Call counts are deterministic, so their ratios show the effect of node labels without timing noise.
+    Means hide how much individual graphs move. Every graph is paired with the mean of its own shuffled runs (same `graph_id` and selector).
+    Call counts are deterministic, so their ratios show the effect of the initial biedge order without timing noise.
 
-    Note: the shuffle uses a single fixed seed, so each graph has only one shuffled sample.
+    Note: averaging over the shuffle seeds narrows the spread compared to a single shuffled run.
+    The `random` selector ignores biedge order, so its spread is a baseline for pure selection randomness.
     """)
 
 
@@ -195,7 +254,6 @@ def _(paired, pl):
 def _(alt, paired):
     _tooltip = [
         "graph_id:N",
-        "nodes:O",
         "selector:N",
         "calls:Q",
         "calls_shuffled:Q",
@@ -209,7 +267,7 @@ def _(alt, paired):
             x=alt.X("calls:Q", title="calls (ordered)", scale=alt.Scale(type="log")),
             y=alt.Y(
                 "calls_shuffled:Q",
-                title="calls (shuffled)",
+                title="calls (shuffled, seed mean)",
                 scale=alt.Scale(type="log"),
             ),
             tooltip=_tooltip,
@@ -225,7 +283,7 @@ def _(alt, paired):
     ).properties(
         title=alt.Title(
             "Calls per graph: ordered vs. shuffled",
-            subtitle="points on the dashed diagonal are unaffected by node labels",
+            subtitle="points on the dashed diagonal are unaffected by the biedge order",
             anchor="start",
             fontSize=16,
         )
@@ -282,7 +340,6 @@ def _(alt, paired):
             ),
             tooltip=[
                 "graph_id:N",
-                "nodes:O",
                 alt.Tooltip("calls_ratio:Q", format=".2f"),
                 alt.Tooltip("time_ratio:Q", format=".2f"),
                 alt.Tooltip("execution_time_ms:Q", format=".1f"),
@@ -326,9 +383,9 @@ def _(df, pl):
 
 @app.cell
 def _(df, hardest, pl):
-    df.filter(pl.col("graph_id").is_in(hardest)).sort(
-        ["selector", "is_shuffled"]
-    ).select("execution_time_ms", "calls", "weighted").describe()
+    df.filter(pl.col("graph_id").is_in(hardest)).sort(["selector", "shuffle"]).select(
+        "execution_time_ms", "calls", "weighted"
+    ).describe()
 
 
 @app.cell
@@ -368,9 +425,9 @@ def _(df, n, pl, pyrigi):
         .head(5)
         .to_list()
     )
-    df.filter(pl.col("graph_id").is_in(easiest)).sort(
-        ["selector", "is_shuffled"]
-    ).select("execution_time_ms", "calls", "weighted").describe()
+    df.filter(pl.col("graph_id").is_in(easiest)).sort(["selector", "shuffle"]).select(
+        "execution_time_ms", "calls", "weighted"
+    ).describe()
     return (easiest,)
 
 
