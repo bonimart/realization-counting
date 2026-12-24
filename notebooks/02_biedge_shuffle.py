@@ -10,12 +10,9 @@ def _():
 
     import altair as alt
     import marimo as mo
-    import matplotlib.pyplot as plt
-    import networkx as nx
     import polars as pl
-    import pyrigi
 
-    return Path, alt, mo, nx, pl, plt, pyrigi
+    return Path, alt, mo, pl
 
 
 @app.cell
@@ -50,13 +47,8 @@ def _(DATA_DIR, file_params, n_dropdown, pl):
         ),
         how="diagonal_relaxed",
     )
-    df
+    df.with_columns(pl.selectors.float().round(2))
     return df, n
-
-
-@app.cell
-def _(df, pl):
-    df.filter(pl.col("graph_id") == 2993854888, pl.col("shuffle") == "false")
 
 
 @app.cell
@@ -218,7 +210,7 @@ def _(df, pl):
             pl.col("execution_time_ms_last") / pl.col("execution_time_ms")
         ).median(),
         total_calls_ratio=pl.col("calls_last").sum() / pl.col("calls").sum(),
-    ).sort("shuffle", descending=True)
+    ).sort("shuffle", descending=True).with_columns(pl.selectors.float().round(2))
 
 
 @app.cell(hide_code=True)
@@ -247,7 +239,7 @@ def _(paired, pl):
         time_ratio_median=pl.col("time_ratio").median(),
         total_time_ratio=pl.col("execution_time_ms_shuffled").sum()
         / pl.col("execution_time_ms").sum(),
-    ).sort("selector")
+    ).sort("selector").with_columns(pl.selectors.float().round(2))
 
 
 @app.cell
@@ -264,11 +256,10 @@ def _(alt, paired):
         alt.Chart()
         .mark_circle(size=60, opacity=0.6, color="#257de0")
         .encode(
-            x=alt.X("calls:Q", title="calls (ordered)", scale=alt.Scale(type="log")),
+            x=alt.X("calls:Q", title="calls (ordered)"),
             y=alt.Y(
                 "calls_shuffled:Q",
                 title="calls (shuffled, seed mean)",
-                scale=alt.Scale(type="log"),
             ),
             tooltip=_tooltip,
         )
@@ -297,7 +288,6 @@ def _(alt, paired):
         y=alt.Y(
             "calls_ratio:Q",
             title="shuffled / ordered calls",
-            scale=alt.Scale(type="log"),
         ),
         tooltip=["selector:N"],
     ).properties(
@@ -305,7 +295,7 @@ def _(alt, paired):
         height=450,
         title=alt.Title(
             "Spread of the shuffle effect per selector",
-            subtitle="whiskers span min to max; log scale, 1 = no change",
+            subtitle="whiskers span min to max; 1 = no change",
             anchor="start",
             fontSize=16,
         ),
@@ -366,98 +356,177 @@ def _(paired, pl):
         corr_log_weighted_vs_log_time=pl.corr(
             pl.col("weighted_ratio").log(), pl.col("time_ratio").log()
         ),
-    ).sort("selector")
-
-
-@app.cell
-def _(df, pl):
-    hardest = (
-        df.group_by("graph_id")
-        .agg(pl.col("execution_time_ms").median())
-        .sort("execution_time_ms", descending=True)["graph_id"]
-        .head(5)
-        .to_list()
-    )
-    return (hardest,)
-
-
-@app.cell
-def _(df, hardest, pl):
-    df.filter(pl.col("graph_id").is_in(hardest)).sort(["selector", "shuffle"]).select(
-        "execution_time_ms", "calls", "weighted"
-    ).describe()
-
-
-@app.cell
-def _(nx, plt, pyrigi):
-    def plot_set(graphs: list[pyrigi.Graph]) -> plt.Figure:
-        fig, ax = plt.subplots(ncols=len(graphs), figsize=(10, 2))
-        for i, graph in enumerate(graphs):
-            print(graph)
-            print(graph.degree_sequence())
-            pos = nx.spring_layout(graph)
-            nx.draw(graph, pos=pos, ax=ax[i], with_labels=True)
-        return fig
-
-    return (plot_set,)
-
-
-@app.cell
-def _(hardest, plot_set, pyrigi):
-    plot_set([pyrigi.Graph.from_int(x) for x in hardest])
-
-
-@app.cell
-def _(df, n, pl, pyrigi):
-    easiest = (
-        df.with_columns(
-            pl.col("graph_id")
-            .map_elements(
-                lambda g: pyrigi.Graph.from_int(g).number_of_nodes(),
-                return_dtype=pl.Int64,
-            )
-            .alias("nodes")
-        )
-        .filter(pl.col("nodes") == n)
-        .group_by("graph_id")
-        .agg(pl.col("execution_time_ms").median())
-        .sort("execution_time_ms")["graph_id"]
-        .head(5)
-        .to_list()
-    )
-    df.filter(pl.col("graph_id").is_in(easiest)).sort(["selector", "shuffle"]).select(
-        "execution_time_ms", "calls", "weighted"
-    ).describe()
-    return (easiest,)
-
-
-@app.cell
-def _(easiest, plot_set, pyrigi):
-    plot_set([pyrigi.Graph.from_int(x) for x in easiest])
+    ).sort("selector").with_columns(pl.selectors.float().round(2))
 
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Looks like graphs are sorted in ascending order by their degree, let's check this.
+    ### Average time per 1,000 recursion calls [ms]
+
+    Total time divided by total recursion calls, over all graphs (and all seeds for the shuffled runs).
+    With the original biedge order, the cost of a call depends on the selector: `first` makes fewer but more expensive calls, `last` more but cheaper ones.
+    After shuffling, a call costs about the same for every selector.
     """)
 
 
 @app.cell
-def _(df, pl, pyrigi):
-    degs = lambda g: pyrigi.Graph.from_int(g).degree_sequence()
-    if (
-        df["graph_id"]
-        .unique()
-        .map_elements(
-            lambda g: degs(g) == sorted(degs(g)),
-            return_dtype=pl.Boolean,
+def _(df, pl):
+    df.group_by("selector").agg(
+        (
+            1_000
+            * pl.col("execution_time_ms").filter(_runs).sum()
+            / pl.col("calls").filter(_runs).sum()
+        ).alias(_name)
+        for _name, _runs in {
+            "ordered": pl.col("shuffle") == "false",
+            "shuffled": pl.col("shuffle") != "false",
+        }.items()
+    ).sort("selector").with_columns(pl.selectors.float().round(0))
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Which calls explain the time?
+
+    Each recursion call that does not exit early loops over the subsets of the remaining biedges, running contract/delete and pseudo-Laman checks on them.
+    The loop grows exponentially with the number of biedges, so recursion calls can differ greatly in cost.
+
+    The table shows median per-graph ratios next to how well each metric predicts time ($R^2$ of a linear fit over all runs).
+    A metric that explains time should have the same ratios as `time` and a high $R^2$.
+    Contract/delete counts sum both helpers (`contract_delete` and `delete_contract`); "weighted" means weighted by the number of biedges.
+
+    Note: contract/delete and pseudo-Laman calls come from the same loop, so these totals cannot tell which of the two costs the time.
+    Timings also include the overhead of the call counters.
+    """)
+
+
+@app.cell
+def _(df, pl):
+    work_metrics = {
+        "time": pl.col("execution_time_ms"),
+        "recursion calls": pl.col("calls"),
+        "recursion, weighted": pl.col("weighted"),
+        "contract/delete calls": pl.col("contract_delete_calls")
+        + pl.col("delete_contract_calls"),
+        "contract/delete, weighted": pl.col("contract_delete_weighted")
+        + pl.col("delete_contract_weighted"),
+        "pseudo-Laman calls": pl.col("pseudo_laman_calls"),
+        "pseudo-Laman, weighted": pl.col("pseudo_laman_weighted"),
+    }
+    _long = df.select(
+        "selector",
+        "shuffle",
+        "graph_id",
+        time_ms="execution_time_ms",
+        **work_metrics,
+    ).unpivot(
+        index=["selector", "shuffle", "graph_id", "time_ms"], variable_name="metric"
+    )
+    _ordered = _long.filter(pl.col("shuffle") == "false")
+    _keys = ["selector", "graph_id", "metric"]
+    # shuffled / ordered, with the shuffled value averaged over the seeds
+    work_ratios = (
+        _ordered.select(*_keys, "value")
+        .join(
+            _long.filter(pl.col("shuffle") != "false")
+            .group_by(_keys)
+            .agg(pl.col("value").mean()),
+            on=_keys,
+            suffix="_shuffled",
+            validate="1:1",
         )
-        .all()
-    ):
-        print("graphs are sorted in ascending order by their degree")
-    else:
-        print("graphs aren't sorted in ascending order by their degree")
+        .select(*_keys, ratio=pl.col("value_shuffled") / pl.col("value"))
+    )
+    _shuffle_effect = work_ratios.group_by("metric").agg(
+        pl.col("ratio")
+        .filter(pl.col("selector") == _selector)
+        .median()
+        .alias(f"{_selector}: shuffled / ordered")
+        for _selector in ["first", "last", "random"]
+    )
+    _last_vs_first = (
+        _ordered.filter(pl.col("selector") == "first")
+        .join(
+            _ordered.filter(pl.col("selector") == "last"),
+            on=["graph_id", "metric"],
+            suffix="_last",
+            validate="1:1",
+        )
+        .group_by("metric")
+        .agg(
+            (pl.col("value_last") / pl.col("value"))
+            .median()
+            .alias("ordered: last / first")
+        )
+    )
+    _fit = _long.group_by("metric").agg(
+        (pl.corr("value", "time_ms") ** 2).alias("R² with time")
+    )
+    pl.DataFrame({"metric": list(work_metrics)}).join(
+        _shuffle_effect, on="metric", maintain_order="left"
+    ).join(_last_vs_first, on="metric", maintain_order="left").join(
+        _fit, on="metric", maintain_order="left"
+    ).with_columns(
+        # R² needs a third decimal to tell the best metrics apart
+        pl.selectors.float().exclude("R² with time").round(2),
+        pl.col("R² with time").round(3),
+    )
+    return work_metrics, work_ratios
+
+
+@app.cell
+def _(alt, pl, work_metrics, work_ratios):
+    _data = work_ratios.filter(pl.col("metric") != "time").join(
+        work_ratios.filter(pl.col("metric") == "time").select(
+            "selector", "graph_id", time_ratio="ratio"
+        ),
+        on=["selector", "graph_id"],
+    )
+    _points = (
+        alt.Chart()
+        .mark_circle(size=40, opacity=0.5)
+        .encode(
+            x=alt.X(
+                "ratio:Q",
+                title="shuffled / ordered metric",
+                scale=alt.Scale(type="log"),
+            ),
+            y=alt.Y(
+                "time_ratio:Q",
+                title="shuffled / ordered time",
+                scale=alt.Scale(type="log"),
+            ),
+            color=alt.Color("selector:N"),
+            tooltip=[
+                "graph_id:N",
+                "selector:N",
+                alt.Tooltip("ratio:Q", format=".2f"),
+                alt.Tooltip("time_ratio:Q", format=".2f"),
+            ],
+        )
+    )
+    _diagonal = (
+        alt.Chart()
+        .mark_line(strokeDash=[4, 4], color="#9c9c9c")
+        .encode(x="ratio:Q", y="ratio:Q")
+    )
+    alt.layer(_diagonal, _points, data=_data).properties(width=300, height=300).facet(
+        facet=alt.Facet(
+            "metric:N",
+            title=None,
+            sort=[m for m in work_metrics if m != "time"],
+        ),
+        columns=2,
+    ).properties(
+        title=alt.Title(
+            "Shuffle effect on each metric vs. on time",
+            subtitle="one point per graph and selector; on the dashed diagonal, time changes exactly as much as the metric",
+            anchor="start",
+            fontSize=16,
+        )
+    )
 
 
 if __name__ == "__main__":
