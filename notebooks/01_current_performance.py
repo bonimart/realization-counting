@@ -15,24 +15,15 @@ def _(mo):
 
 @app.cell
 def _():
+    from pathlib import Path
+
     import altair as alt
     import marimo as mo
-    import matplotlib.pyplot as plt
     import polars as pl
-    import pyrigi
 
     from realization_counting.biedge_selection import SELECTORS
-    from realization_counting.measure.experiment import measure_realization_counting
 
-    return (
-        SELECTORS,
-        alt,
-        measure_realization_counting,
-        mo,
-        pl,
-        plt,
-        pyrigi,
-    )
+    return Path, SELECTORS, alt, mo, pl
 
 
 @app.cell
@@ -45,42 +36,45 @@ def _(mo):
         label="Maximum number of nodes of minimally 2-rigid graphs to count realizations for: ",
         show_value=True,
     )
-    n_nodes_slider  # ruff: ignore[B018]
+    n_nodes_slider
     return (n_nodes_slider,)
 
 
 @app.cell
-def _(SELECTOR_FACTORIES):
-    selectors = {name: factory() for name, factory in SELECTOR_FACTORIES.items()}
-    return (selectors,)
+def _(Path, SELECTORS, mo, n_nodes_slider, pl):
+    def _measurements_path(selector_name):
+        return Path(f"./data/measurements_{selector_name}_{n_nodes_slider.value}.csv")
 
-
-@app.cell
-def _(measurements_path, mo, n_nodes_slider, pl, selectors):
-    _missing = [
-        name
-        for name in selectors
-        if not measurements_path(name, n_nodes_slider.value).exists()
-    ]
+    # only selectors with saved measurements are compared
+    selectors = {
+        name: selector
+        for name, selector in SELECTORS.items()
+        if _measurements_path(name).exists()
+    }
+    _missing = [name for name in SELECTORS if name not in selectors]
     mo.stop(
-        bool(_missing),
+        "first" not in selectors,
         mo.callout(
             mo.md(
-                f"Missing measurements for selectors: {', '.join(_missing)}. Generate them with "
-                f"`uv run scripts/measure_realization_counting.py --max-nodes {n_nodes_slider.value} --selector <selector>`."
+                "Missing measurements for the `first` selector, which is the baseline."
             ),
-            kind="warn",
+            kind="danger",
         ),
     )
 
     measurements_df = pl.concat(
-        pl.read_csv(measurements_path(name, n_nodes_slider.value)).with_columns(
-            selector=pl.lit(name)
-        )
-        for name in selectors
+        (
+            pl.read_csv(_measurements_path(name)).with_columns(selector=pl.lit(name))
+            for name in selectors
+        ),
+        how="diagonal_relaxed",
     )
     df = measurements_df.filter(pl.col("selector") == "first")
-    return df, measurements_df
+    mo.callout(
+        mo.md(f"Skipped selectors without measurements: {', '.join(_missing)}."),
+        kind="warn",
+    ) if _missing else None
+    return df, measurements_df, selectors
 
 
 @app.cell(hide_code=True)
@@ -144,11 +138,12 @@ def _(mo):
     mo.md(r"""
     ## Edge selection algorithm comparison
 
-    We will measure 3 trivial approaches of edge selection in terms of weighted recursion step count:
+    We will compare 4 approaches of edge selection in terms of execution time and recursion step count:
 
     1. Selecting first edge
     2. Selecting last edge
     3. Selecting a random edge
+    4. Selecting the edge in the fewest triangles
     """)
 
 
@@ -218,63 +213,6 @@ def _(alt, measurements_df, selectors):
         column=alt.Column("selector:N", title="Edge selection vs. first edge"),
         title="Per-graph execution time compared to first edge selection",
     ).interactive()
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    ## Single graph exploration
-
-    Why does edge selection matter so much for some graphs? We force each biedge to be selected in the root call
-    (pyrigi's default first biedge below it) and compare the recursion cost.
-    The root bigraph is built from the graph with degree-2 vertices removed, biedge $i$ is its $i$-th edge.
-
-    I have identified 2 graphs where the first/last difference was the most significant
-    - 1315206214433 - first significantly outperforms last
-    - 27523242111198 - last significantly outperforms first
-    """)
-
-
-@app.cell
-def _():
-    last_worst_id = 1315206214433
-    last_best_id = 27523242111198
-    return last_best_id, last_worst_id
-
-
-@app.cell
-def _(last_best_id, last_worst_id, mo):
-    graph_id_input = mo.ui.dropdown(
-        {str(last_worst_id): last_worst_id, str(last_best_id): last_best_id},
-        value=str(last_worst_id),
-        label="Graph id: ",
-    )
-    graph_id_input  # ruff: ignore[B018]
-    return (graph_id_input,)
-
-
-@app.cell
-def _(graph_id_input, pyrigi):
-    graph = pyrigi.Graph.from_int(graph_id_input.value)
-    root_edges = list(graph.edges)
-    return graph, root_edges
-
-
-@app.cell
-def _(graph, plt, root_edges):
-    # first root biedge red, last green
-    graph.plot(edge_colors_custom={"red": [root_edges[0]], "green": [root_edges[-1]]})
-    plt.gca()
-
-
-@app.cell
-def _(graph, measure_realization_counting, pl, selectors):
-    pl.concat(
-        measure_realization_counting([graph], selector).with_columns(
-            selector=pl.lit(name)
-        )
-        for name, selector in selectors.items()
-    ).select("selector", "execution_time_ms", "calls", "weighted")
 
 
 if __name__ == "__main__":
