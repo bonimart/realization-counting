@@ -36,7 +36,7 @@ def parse_args() -> argparse.Namespace:
         nargs="?",
         const=42,
         metavar="SEED",
-        help="shuffle nodes, optionally with a given random seed (default: %(const)s)",
+        help="shuffle biedges, optionally with a given random seed (default: %(const)s)",
     )
     parser.add_argument("--memoize", action="store_true", help="apply memoization")
     parser.add_argument("--output", type=Path, help="CSV file to write results to")
